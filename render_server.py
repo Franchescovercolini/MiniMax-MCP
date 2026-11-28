@@ -9,10 +9,13 @@ from minimax_mcp.server import mcp
 
 TOKEN = os.environ["MCP_ACCESS_TOKEN"]
 
+security = TransportSecuritySettings(
+    enable_dns_rebinding_protection=False
+)
+
 mcp_app = mcp.streamable_http_app(
-    transport_security=TransportSecuritySettings(
-        enable_dns_rebinding_protection=False
-    )
+    transport_security=security,
+    host="0.0.0.0",
 )
 
 
@@ -22,14 +25,23 @@ class BearerAuth:
         self.token = token
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and scope.get("path", "").startswith("/mcp"):
+        if (
+            scope["type"] == "http"
+            and scope.get("path", "").startswith("/mcp")
+        ):
             headers = dict(scope.get("headers", []))
-            authorization = headers.get(b"authorization", b"").decode("latin-1")
+            authorization = headers.get(
+                b"authorization", b""
+            ).decode("latin-1")
 
-            if not hmac.compare_digest(authorization, f"Bearer {self.token}"):
+            expected = f"Bearer {self.token}"
+
+            if not hmac.compare_digest(
+                authorization, expected
+            ):
                 response = JSONResponse(
                     {"error": "Unauthorized"},
-                    status_code=401
+                    status_code=401,
                 )
                 await response(scope, receive, send)
                 return
@@ -39,6 +51,10 @@ class BearerAuth:
 
 app = BearerAuth(mcp_app, TOKEN)
 
+
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", "10000"))
-    uvicorn.run(app, host="0.0.0.0", port=port)
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", "10000")),
+    )
